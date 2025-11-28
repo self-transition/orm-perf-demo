@@ -8,6 +8,7 @@ import type { Pool } from "pg";
 import { PrismaClient } from "@prisma/client";
 
 const ITERATIONS = Number(process.env.BENCH_ITERATIONS ?? 5000);
+const CONCURRENCY = Number(process.env.BENCH_CONCURRENCY ?? 1);
 
 // Drizzle setup
 const drizzleUsers = pgTable("perf_demo_drizzle_users_bench", {
@@ -35,23 +36,34 @@ async function prepareDrizzle() {
 async function benchDrizzle() {
   await prepareDrizzle();
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const inserted = await drizzleDb
-      .insert(drizzleUsers)
-      .values({
-        name: "Drizzle",
-        email: `drizzle+${i}@example.com`
-      })
-      .returning();
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
 
-    const id = inserted[0].id;
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const inserted = await drizzleDb
+          .insert(drizzleUsers)
+          .values({
+            name: "Drizzle",
+            email: `drizzle+${i}@example.com`
+          })
+          .returning();
 
-    await drizzleDb
-      .select()
-      .from(drizzleUsers)
-      .where(eq(drizzleUsers.id, id));
-  }
+        const id = inserted[0].id;
+
+        await drizzleDb
+          .select()
+          .from(drizzleUsers)
+          .where(eq(drizzleUsers.id, id));
+      }
+    })();
+  });
+
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
@@ -89,23 +101,34 @@ async function prepareKysely() {
 async function benchKysely() {
   await prepareKysely();
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const inserted = await kyselyDb
-      .insertInto("perf_demo_kysely_users_bench")
-      .values({
-        name: "Kysely",
-        email: `kysely+${i}@example.com`
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
 
-    await kyselyDb
-      .selectFrom("perf_demo_kysely_users_bench")
-      .selectAll()
-      .where("id", "=", inserted.id)
-      .executeTakeFirst();
-  }
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const inserted = await kyselyDb
+          .insertInto("perf_demo_kysely_users_bench")
+          .values({
+            name: "Kysely",
+            email: `kysely+${i}@example.com`
+          })
+          .returningAll()
+          .executeTakeFirstOrThrow();
+
+        await kyselyDb
+          .selectFrom("perf_demo_kysely_users_bench")
+          .selectAll()
+          .where("id", "=", inserted.id)
+          .executeTakeFirst();
+      }
+    })();
+  });
+
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
@@ -130,30 +153,41 @@ async function preparePrisma() {
 async function benchPrisma() {
   await preparePrisma();
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const user = await prisma.$queryRawUnsafe<
-      { id: number }[]
-    >(
-      `INSERT INTO "PerfUserBench" ("name","email") VALUES ($1,$2) RETURNING "id"`,
-      "Prisma",
-      `prisma+${i}@example.com`
-    );
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
 
-    const id = user[0].id;
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const user = await prisma.$queryRawUnsafe<{ id: number }[]>(
+          `INSERT INTO "PerfUserBench" ("name","email") VALUES ($1,$2) RETURNING "id"`,
+          "Prisma",
+          `prisma+${i}@example.com`
+        );
 
-    await prisma.$queryRawUnsafe(
-      `SELECT * FROM "PerfUserBench" WHERE "id" = $1`,
-      id
-    );
-  }
+        const id = user[0].id;
+
+        await prisma.$queryRawUnsafe(
+          `SELECT * FROM "PerfUserBench" WHERE "id" = $1`,
+          id
+        );
+      }
+    })();
+  });
+
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
 }
 
 async function main() {
-  console.log(`Running benchmarks with ITERATIONS=${ITERATIONS} ...`);
+  console.log(
+    `Running benchmarks with ITERATIONS=${ITERATIONS}, CONCURRENCY=${CONCURRENCY} ...`
+  );
 
   async function runWithStats(label: string, fn: () => Promise<number>) {
     const startCpu = process.cpuUsage();

@@ -15,6 +15,7 @@ import type { Pool } from "pg";
 import { PrismaClient } from "@prisma/client";
 
 const ITERATIONS = Number(process.env.BENCH_ITERATIONS ?? 5000);
+const CONCURRENCY = Number(process.env.BENCH_CONCURRENCY ?? 1);
 
 // 为大表关联场景预置的规模（用户数、每用户帖子数）
 const SEED_USERS = 200;
@@ -125,23 +126,34 @@ async function seedDrizzleJoinData() {
 async function benchDrizzleOrm() {
   await prepareDrizzleOrm();
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const inserted = await drizzleDbOrm
-      .insert(drizzleUsersOrm)
-      .values({
-        name: "DrizzleOrm",
-        email: `drizzle-orm+${i}@example.com`
-      })
-      .returning();
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
 
-    const id = inserted[0].id;
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const inserted = await drizzleDbOrm
+          .insert(drizzleUsersOrm)
+          .values({
+            name: "DrizzleOrm",
+            email: `drizzle-orm+${i}@example.com`
+          })
+          .returning();
 
-    await drizzleDbOrm
-      .select()
-      .from(drizzleUsersOrm)
-      .where(eq(drizzleUsersOrm.id, id));
-  }
+        const id = inserted[0].id;
+
+        await drizzleDbOrm
+          .select()
+          .from(drizzleUsersOrm)
+          .where(eq(drizzleUsersOrm.id, id));
+      }
+    })();
+  });
+
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
@@ -152,24 +164,35 @@ async function benchDrizzleOrmJoin() {
   await seedDrizzleJoinData();
 
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const userId = (i % SEED_USERS) + 1;
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
 
-    await drizzleDbOrm
-      .select({
-        userId: drizzleUsersJoin.id,
-        postId: drizzlePostsJoin.id,
-        title: drizzlePostsJoin.title
-      })
-      .from(drizzleUsersJoin)
-      .innerJoin(
-        drizzlePostsJoin,
-        eq(drizzlePostsJoin.userId, drizzleUsersJoin.id)
-      )
-      .where(eq(drizzleUsersJoin.id, userId))
-      .limit(SEED_POSTS_PER_USER);
-  }
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const userId = (i % SEED_USERS) + 1;
+
+        await drizzleDbOrm
+          .select({
+            userId: drizzleUsersJoin.id,
+            postId: drizzlePostsJoin.id,
+            title: drizzlePostsJoin.title
+          })
+          .from(drizzleUsersJoin)
+          .innerJoin(
+            drizzlePostsJoin,
+            eq(drizzlePostsJoin.userId, drizzleUsersJoin.id)
+          )
+          .where(eq(drizzleUsersJoin.id, userId))
+          .limit(SEED_POSTS_PER_USER);
+      }
+    })();
+  });
+
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
@@ -281,23 +304,34 @@ async function seedKyselyJoinData() {
 async function benchKyselyOrm() {
   await prepareKyselyOrm();
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const inserted = await kyselyDbOrm
-      .insertInto("perf_demo_kysely_users_orm")
-      .values({
-        name: "KyselyOrm",
-        email: `kysely-orm+${i}@example.com`
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
 
-    await kyselyDbOrm
-      .selectFrom("perf_demo_kysely_users_orm")
-      .selectAll()
-      .where("id", "=", inserted.id)
-      .executeTakeFirst();
-  }
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const inserted = await kyselyDbOrm
+          .insertInto("perf_demo_kysely_users_orm")
+          .values({
+            name: "KyselyOrm",
+            email: `kysely-orm+${i}@example.com`
+          })
+          .returningAll()
+          .executeTakeFirstOrThrow();
+
+        await kyselyDbOrm
+          .selectFrom("perf_demo_kysely_users_orm")
+          .selectAll()
+          .where("id", "=", inserted.id)
+          .executeTakeFirst();
+      }
+    })();
+  });
+
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
@@ -308,26 +342,37 @@ async function benchKyselyOrmJoin() {
   await seedKyselyJoinData();
 
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const userId = (i % SEED_USERS) + 1;
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
 
-    await kyselyDbOrm
-      .selectFrom("perf_demo_kysely_users_orm")
-      .innerJoin(
-        "perf_demo_kysely_posts_orm",
-        "perf_demo_kysely_posts_orm.user_id",
-        "perf_demo_kysely_users_orm.id"
-      )
-      .select([
-        "perf_demo_kysely_users_orm.id",
-        "perf_demo_kysely_posts_orm.id",
-        "perf_demo_kysely_posts_orm.title"
-      ])
-      .where("perf_demo_kysely_users_orm.id", "=", userId)
-      .limit(SEED_POSTS_PER_USER)
-      .execute();
-  }
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const userId = (i % SEED_USERS) + 1;
+
+        await kyselyDbOrm
+          .selectFrom("perf_demo_kysely_users_orm")
+          .innerJoin(
+            "perf_demo_kysely_posts_orm",
+            "perf_demo_kysely_posts_orm.user_id",
+            "perf_demo_kysely_users_orm.id"
+          )
+          .select([
+            "perf_demo_kysely_users_orm.id",
+            "perf_demo_kysely_posts_orm.id",
+            "perf_demo_kysely_posts_orm.title"
+          ])
+          .where("perf_demo_kysely_users_orm.id", "=", userId)
+          .limit(SEED_POSTS_PER_USER)
+          .execute();
+      }
+    })();
+  });
+
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
@@ -383,19 +428,30 @@ async function seedPrismaJoinData() {
 async function benchPrismaOrm() {
   await preparePrismaOrm();
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const user = await prismaOrm.perfUser.create({
-      data: {
-        name: "PrismaOrm",
-        email: `prisma-orm+${Date.now()}-${i}@example.com`
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
+
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const user = await prismaOrm.perfUser.create({
+          data: {
+            name: "PrismaOrm",
+            email: `prisma-orm+${Date.now()}-${w}-${i}@example.com`
+          }
+        });
+
+        await prismaOrm.perfUser.findUnique({
+          where: { id: user.id }
+        });
       }
-    });
+    })();
+  });
 
-    await prismaOrm.perfUser.findUnique({
-      where: { id: user.id }
-    });
-  }
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
@@ -406,22 +462,35 @@ async function benchPrismaOrmJoin() {
   await seedPrismaJoinData();
 
   const start = process.hrtime.bigint();
+  const workerCount = Math.max(1, CONCURRENCY);
+  const perWorker = Math.ceil(ITERATIONS / workerCount);
 
-  for (let i = 0; i < ITERATIONS; i++) {
-    const userId = (i % SEED_USERS) + 1;
+  const workers = Array.from({ length: workerCount }, (_, w) => {
+    const startIndex = w * perWorker;
+    const endIndex = Math.min(ITERATIONS, startIndex + perWorker);
 
-    await prismaOrm.perfUser.findUnique({
-      where: { id: userId },
-      include: { posts: true }
-    });
-  }
+    return (async () => {
+      for (let i = startIndex; i < endIndex; i++) {
+        const userId = (i % SEED_USERS) + 1;
+
+        await prismaOrm.perfUser.findUnique({
+          where: { id: userId },
+          include: { posts: true }
+        });
+      }
+    })();
+  });
+
+  await Promise.all(workers);
 
   const end = process.hrtime.bigint();
   return Number(end - start) / 1e6;
 }
 
 async function main() {
-  console.log(`Running ORM-level benchmarks with ITERATIONS=${ITERATIONS} ...`);
+  console.log(
+    `Running ORM-level benchmarks with ITERATIONS=${ITERATIONS}, CONCURRENCY=${CONCURRENCY} ...`
+  );
   async function runWithStats(label: string, fn: () => Promise<number>) {
     const startCpu = process.cpuUsage();
     const startMem = process.memoryUsage().heapUsed;
