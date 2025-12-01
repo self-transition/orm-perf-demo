@@ -30,7 +30,4 @@ Thumbs.db
 # Coverage / test output
 coverage/
 .nyc_output/
-
-# Prisma
-prisma/dev.db
-prisma/dev.db-journal
+reports/

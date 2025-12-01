@@ -8,7 +8,8 @@
     "start:kysely": "ts-node --transpile-only src/kysely-demo.ts",
     "start:prisma": "ts-node --transpile-only src/prisma-demo.ts",
     "bench": "ts-node --transpile-only src/benchmark.ts",
-    "bench:orm": "ts-node --transpile-only src/benchmark-orm.ts"
+    "bench:orm": "ts-node --transpile-only src/benchmark-orm.ts",
+    "bench:all": "node scripts/run-bench-all.js"
   },
   "dependencies": {
     "@prisma/client": "^6.0.0",
