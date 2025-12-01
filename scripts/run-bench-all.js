@@ -133,9 +133,9 @@ function buildRawTables(rawRoot, rawV7) {
   const base = rawRoot.kysely;
 
   const totalTable = [
-    "#### 4.1.1 总耗时对比（毫秒）",
+    "#### 4.1.1 Total time comparison (ms)",
     "",
-    "| ORM | 总耗时（ms） | 相对 Kysely 倍数（约） |",
+    "| ORM | Total time (ms) | Relative to Kysely (approx) |",
     "|-----------|-------------:|-----------------------:|",
     ...rows.map((row) => {
       const ratio =
@@ -147,12 +147,12 @@ function buildRawTables(rawRoot, rawV7) {
   ];
 
   const perSqlTable = [
-    "#### 4.1.2 单次 SQL 操作平均耗时（估算）",
+    "#### 4.1.2 Estimated average time per SQL operation",
     "",
-    "- 每个循环包含 **1 次 INSERT + 1 次 SELECT**，共 **2 次 SQL 操作**",
-    `- 每个 ORM 共执行约 **${iterations * 2} 次 SQL** 操作（\`ITERATIONS=${iterations}\`）`,
+    "- Each loop does **1 INSERT + 1 SELECT**, so **2 SQL operations** in total",
+    `- Each ORM executes about **${iterations * 2} SQL** operations (\`ITERATIONS=${iterations}\`)`,
     "",
-    "| ORM | 总耗时（ms） | 约每次 SQL 耗时（ms） |",
+    "| ORM | Total time (ms) | Approx time per SQL (ms) |",
     "|-----------|-------------:|----------------------:|",
     ...rows.map((row) => {
       const avg =
@@ -176,9 +176,9 @@ function buildOrmCrudTables(ormRoot, ormV7) {
   const base = ormRoot.crud.kysely;
 
   const totalTable = [
-    "#### 4.2.1 单表 CRUD 总耗时对比（毫秒）",
+    "#### 4.2.1 Total time for single-table CRUD (ms)",
     "",
-    "| ORM           | 总耗时（ms） | 相对 Kysely 倍数（约） |",
+    "| ORM           | Total time (ms) | Relative to Kysely (approx) |",
     "|---------------|-------------:|-----------------------:|",
     ...rows.map((row) => {
       const ratio =
@@ -190,11 +190,11 @@ function buildOrmCrudTables(ormRoot, ormV7) {
   ];
 
   const perSqlTable = [
-    "#### 4.2.2 单表 CRUD 单次 SQL 平均耗时（估算）",
+    "#### 4.2.2 Estimated average time per SQL (single-table CRUD)",
     "",
-    `同样，每个 ORM 共执行约 ${iterations * 2} 次 SQL 操作（\`ITERATIONS=${iterations}\`）：`,
+    `Similarly, each ORM executes about ${iterations * 2} SQL operations (\`ITERATIONS=${iterations}\`):`,
     "",
-    "| ORM           | 总耗时（ms） | 约每次 SQL 耗时（ms） |",
+    "| ORM           | Total time (ms) | Approx time per SQL (ms) |",
     "|---------------|-------------:|----------------------:|",
     ...rows.map((row) => {
       const avg =
@@ -218,9 +218,9 @@ function buildOrmJoinTables(ormRoot, ormV7) {
   const base = ormRoot.join.kysely;
 
   const totalTable = [
-    "#### 4.2.3 大表关联 join 总耗时对比（毫秒）",
+    "#### 4.2.3 Total time for large-table join (ms)",
     "",
-    "| ORM                 | 总耗时（ms） | 相对 Kysely 倍数（约） |",
+    "| ORM                 | Total time (ms) | Relative to Kysely (approx) |",
     "|---------------------|-------------:|-----------------------:|",
     ...rows.map((row) => {
       const ratio =
@@ -232,11 +232,11 @@ function buildOrmJoinTables(ormRoot, ormV7) {
   ];
 
   const perSqlTable = [
-    "#### 4.2.4 大表关联 join 单次 SQL 平均耗时（估算）",
+    "#### 4.2.4 Estimated average time per SQL (large-table join)",
     "",
-    `在大表关联场景下，每个 ORM 共执行约 ${iterations} 次 join 查询。`,
+    `In the large-table join scenario, each ORM executes about ${iterations} join queries.`,
     "",
-    "| ORM                 | 总耗时（ms） | 约每次 SQL 耗时（ms） |",
+    "| ORM                 | Total time (ms) | Approx time per SQL (ms) |",
     "|---------------------|-------------:|----------------------:|",
     ...rows.map((row) => {
       const avg =
@@ -254,44 +254,44 @@ function buildResourceSection(rawRes, ormRes, v7Res) {
   const fmt = (label, key) => {
     const r = rawRes[key];
     return r
-      ? `  - ${label}：user ≈ ${formatMaybe(r.cpuUser, "ms")}，sys ≈ ${formatMaybe(
+      ? `  - ${label}: user ≈ ${formatMaybe(r.cpuUser, "ms")}, sys ≈ ${formatMaybe(
           r.cpuSys,
           "ms"
-        )}，堆变化 ≈ ${formatMaybe(r.heapDelta, "MB")}`
+        )}, heap delta ≈ ${formatMaybe(r.heapDelta, "MB")}`
       : null;
   };
 
   const fmtOrm = (label, key) => {
     const r = ormRes[key];
     return r
-      ? `  - ${label}：user ≈ ${formatMaybe(r.cpuUser, "ms")}，sys ≈ ${formatMaybe(
+      ? `  - ${label}: user ≈ ${formatMaybe(r.cpuUser, "ms")}, sys ≈ ${formatMaybe(
           r.cpuSys,
           "ms"
-        )}，堆变化 ≈ ${formatMaybe(r.heapDelta, "MB")}`
+        )}, heap delta ≈ ${formatMaybe(r.heapDelta, "MB")}`
       : null;
   };
 
   const lines = [
-    "### 4.3 运行时资源（CPU / 内存）观测",
+    "### 4.3 Runtime resources (CPU / memory)",
     "",
-    "- raw-ish 场景（`npm run bench`）",
+    "- Raw-ish scenario (`npm run bench`)",
     ...["Drizzle-raw", "Kysely-raw", "Prisma-raw"]
       .map((k) => fmt(k, k))
       .filter(Boolean),
     "",
-    "- ORM 场景（`npm run bench:orm`）",
+    "- ORM scenario (`npm run bench:orm`)",
     ...[
-      ["Drizzle-orm-crud", "单表 CRUD - Drizzle"],
-      ["Kysely-orm-crud", "单表 CRUD - Kysely"],
-      ["Prisma-orm-crud", "单表 CRUD - Prisma v6"],
-      ["Drizzle-orm-join", "大表 join - Drizzle"],
-      ["Kysely-orm-join", "大表 join - Kysely"],
-      ["Prisma-orm-join", "大表 join - Prisma v6"]
+      ["Drizzle-orm-crud", "Single-table CRUD - Drizzle"],
+      ["Kysely-orm-crud", "Single-table CRUD - Kysely"],
+      ["Prisma-orm-crud", "Single-table CRUD - Prisma v6"],
+      ["Drizzle-orm-join", "Large-table join - Drizzle"],
+      ["Kysely-orm-join", "Large-table join - Kysely"],
+      ["Prisma-orm-join", "Large-table join - Prisma v6"]
     ]
       .map(([key, label]) => fmtOrm(label, key))
       .filter(Boolean),
     "",
-    "- Prisma v7 资源观测",
+    "- Prisma v7 resource statistics",
     ...[
       ["Prisma7-raw", "Prisma v7 raw"],
       ["Prisma7-orm-crud", "Prisma v7 ORM CRUD"],
@@ -300,10 +300,10 @@ function buildResourceSection(rawRes, ormRes, v7Res) {
       .map(([key, label]) => {
         const r = v7Res[key];
         return r
-          ? `  - ${label}：user ≈ ${formatMaybe(
+          ? `  - ${label}: user ≈ ${formatMaybe(
               r.cpuUser,
               "ms"
-            )}，sys ≈ ${formatMaybe(r.cpuSys, "ms")}，堆变化 ≈ ${formatMaybe(
+            )}, sys ≈ ${formatMaybe(r.cpuSys, "ms")}, heap delta ≈ ${formatMaybe(
               r.heapDelta,
               "MB"
             )}`
@@ -350,13 +350,13 @@ async function main() {
   const resourcesV7 = parseResources(prismaV7.stdout);
 
   const section41 = [
-    "### 4.1 第一组：原始基准（Prisma 使用 `$queryRawUnsafe`）",
+    "### 4.1 Group 1: raw baseline (Prisma using `$queryRawUnsafe`)",
     "",
     buildRawTables(rawRoot, rawV7)
   ].join("\n");
 
   const section42 = [
-    "### 4.2 第二组：ORM 调用基准（全部使用 ORM API）",
+    "### 4.2 Group 2: ORM benchmarks (all using ORM APIs)",
     "",
     buildOrmCrudTables(ormRoot, rawV7),
     buildOrmJoinTables(ormRoot, rawV7)
@@ -373,8 +373,8 @@ async function main() {
   fs.writeFileSync(reportPath, `${markdown}\n`);
   log();
   log(markdown);
-  log(`原始日志: ${path.relative(process.cwd(), logPath)}`);
-  log(`Markdown 报告: ${path.relative(process.cwd(), reportPath)}`);
+  log(`Raw log: ${path.relative(process.cwd(), logPath)}`);
+  log(`Markdown report: ${path.relative(process.cwd(), reportPath)}`);
   log(`\nBenchmark finished.`);
 }
 

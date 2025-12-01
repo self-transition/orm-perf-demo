@@ -17,7 +17,7 @@ import { PrismaClient } from "@prisma/client";
 const ITERATIONS = Number(process.env.BENCH_ITERATIONS ?? 5000);
 const CONCURRENCY = Number(process.env.BENCH_CONCURRENCY ?? 1);
 
-// 为大表关联场景预置的规模（用户数、每用户帖子数）
+// Predefined scale for the large-table join scenario (number of users, posts per user)
 const SEED_USERS = 200;
 const SEED_POSTS_PER_USER = 50;
 
@@ -85,7 +85,7 @@ async function prepareDrizzleOrmJoin() {
 }
 
 async function seedDrizzleJoinData() {
-  // 如果已经有数据则跳过
+  // Skip seeding if data already exists
   const countResult = (await drizzleDbOrm.execute(
     drizzleSql`SELECT COUNT(*)::int AS count FROM perf_demo_drizzle_posts_orm_join`
   )) as any;
@@ -382,8 +382,8 @@ async function benchKyselyOrmJoin() {
 const prismaOrm = new PrismaClient();
 
 async function preparePrismaOrm() {
-  // 使用 Prisma Client 对应的 PerfUser / PerfPost 模型
-  // 这里确保底层表存在且结构符合 schema.prisma 中的定义。
+  // Use Prisma Client models PerfUser / PerfPost
+  // Ensure underlying tables exist and match the schema.prisma definition.
   await prismaOrm.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "PerfUser" (
       "id" SERIAL PRIMARY KEY,

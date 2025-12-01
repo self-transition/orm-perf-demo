@@ -1,80 +1,80 @@
-## ORM 性能对比 Demo（Drizzle / Kysely / Prisma）
+## ORM Performance Comparison Demo (Drizzle / Kysely / Prisma)
 
-这个 demo 项目用 Node.js + TypeScript + Postgres，分别演示了：
+This demo project uses Node.js + TypeScript + Postgres and shows:
 
-- Drizzle ORM（`src/drizzle-demo.ts`）
-- Kysely（`src/kysely-demo.ts`）
-- Prisma ORM（`src/prisma-demo.ts`）
-- 简单基准测试脚本（`src/benchmark.ts`）
+- Drizzle ORM (`src/drizzle-demo.ts`)
+- Kysely (`src/kysely-demo.ts`)
+- Prisma ORM (`src/prisma-demo.ts`)
+- A simple benchmark script (`src/benchmark.ts`)
 
-> 重要：请在**单独的新数据库**里运行本项目，比如 `orm_perf_demo`，避免影响你现有业务数据。示例不会修改数据库权限，只会在指定数据库里创建自己的测试表。
+> Important: Run this project against a **separate, dedicated database**, for example `orm_perf_demo`, so you do not affect existing application data. The examples do not change database permissions; they only create their own test tables in the specified database.
 
-### 1. 环境准备
+### 1. Environment setup
 
-1. 确保本地 Postgres 运行在 `localhost:5432`，用户名/密码都是 `prisma`（可以按需调整）。
-2. 创建一个新的数据库（推荐名称）：
+1. Make sure Postgres is running on `localhost:5432` with username/password both `prisma` (adjust as needed).
+2. Create a new database (recommended name):
 
 ```bash
 createdb orm_perf_demo -U prisma
 ```
 
-3. 在项目目录安装依赖：
+3. Install dependencies in the project directory:
 
 ```bash
 cd orm-perf-demo
 npm install
 ```
 
-4. 复制 `.env` 模板并按需修改：
+4. Copy the `.env` template and adjust as needed:
 
 ```bash
 cp .env.example .env
 ```
 
-默认连接串是：
+The default connection string is:
 
 ```bash
 DATABASE_URL=postgresql://prisma:prisma@localhost:5432/orm_perf_demo
 ```
 
-### 2. 各 ORM 最小示例
+### 2. Minimal example for each ORM
 
-- Drizzle：
+- Drizzle:
 
 ```bash
 npm run start:drizzle
 ```
 
-- Kysely：
+- Kysely:
 
 ```bash
 npm run start:kysely
 ```
 
-- Prisma：
+- Prisma:
 
-首次需要生成客户端并执行迁移（最小模型见 `prisma/schema.prisma`）：
+For the first run you need to generate the client and apply migrations (the minimal schema is in `prisma/schema.prisma`):
 
 ```bash
 npm exec prisma generate
 npm exec prisma migrate dev --name init
 ```
 
-然后运行示例：
+Then run the example:
 
 ```bash
 npm run start:prisma
 ```
 
-### 3. 基准测试脚本
+### 3. Benchmark script
 
-`src/benchmark.ts` 做的事情是：对每个 ORM 分别执行一批「插入一条记录 + 立刻按主键查询回来」的操作，默认循环次数为 5000 次（可通过环境变量调整）：
+`src/benchmark.ts` does the following: for each ORM it runs a batch of operations that **insert one record and immediately query it back by primary key**. The default number of iterations is 5000 (you can change it via environment variables):
 
 ```bash
 BENCH_ITERATIONS=5000 npm run bench
 ```
 
-输出形如：
+The output looks like:
 
 ```text
 Running benchmarks with ITERATIONS=5000 ...
@@ -85,38 +85,37 @@ Kysely : xxxx.xx ms
 Prisma : xxxx.xx ms
 ```
 
-注意：这个脚本为了保证简单、可控：
+Notes: to keep the script simple and controlled:
 
-- 每个 ORM 都使用独立的测试表（前缀 `perf_demo_...`），避免影响你业务中的表。
-- 不做复杂关系或分页，只测试「简单写 + 读」的典型往返性能。
-- 没有刻意优化批量插入/连接池等高级用法，目的是对比不同 ORM 的基础开销。
+- Each ORM uses its own test table (prefix `perf_demo_...`) so it does not affect your application tables.
+- It does not cover complex relations or pagination; it only measures the typical round-trip performance of a **simple write + read**.
+- It does not intentionally optimize for bulk inserts, connection pooling, or other advanced usage; the goal is to compare baseline overhead between ORMs.
 
-### 4. 性能与资源开销对比（理论 + 预期）
+### 4. Performance and resource overhead (theoretical & expected)
 
-以下对比基于各项目官方文档与社区经验，是**趋势级别的预期**，具体数值建议以你本机跑出的 benchmark 为准。
+The comparison below is based on official docs and community experience and should be treated as a **trend-level expectation**. For concrete numbers, rely on benchmarks you run on your own machine.
 
 - **Drizzle ORM**
-  - 查询性能：通常非常接近直接使用 `pg` 驱动（在简单 CRUD 场景下，额外开销通常在几个百分点级别）。
-  - 资源占用：运行时代码量小，没有额外的进程或复杂状态管理，内存占用相对最小。
-  - 结论：在本 demo 这种简单读写场景里，预期是三者中最轻量、最接近“原生 SQL”的一档。
+  - Query performance: typically very close to using the `pg` driver directly (for simple CRUD scenarios the extra overhead is usually only a few percent).
+  - Resource usage: small runtime code size, no extra processes or complex state management, so memory usage is relatively low.
+  - Takeaway: in simple read/write scenarios like this demo, Drizzle is expected to be the lightest option and closest to “raw SQL”.
 
 - **Kysely**
-  - 查询性能：同样以类型安全 SQL builder 为主，额外抽象层很薄，性能也通常接近原生驱动。
-  - 资源占用：和 Drizzle 类似，没有独立查询引擎或 ORM session，内存/CPU 额外开销有限。
-  - 结论：预期表现和 Drizzle 接近，具体快慢可能与你的查询写法、TS 编译配置等细节有关。
+  - Query performance: also a type-safe SQL builder with a very thin abstraction layer, so performance is usually close to the raw driver.
+  - Resource usage: similar to Drizzle, with no separate query engine or ORM session, so extra CPU/memory overhead is limited.
+  - Takeaway: expected to perform similarly to Drizzle; the exact winner can depend on how you write queries and details like your TS config.
 
 - **Prisma ORM**
-  - 查询性能：通过 Rust 写的查询引擎处理 SQL 生成和执行，相比老一代 Prisma1 和传统 JS ORM 已经非常快。实际场景中，常见的单行 CRUD 请求延迟通常只比手写 SQL 慢一小截。
-  - 资源占用：引入了独立的查询引擎二进制和序列化层，内存占用和启动开销会比 Drizzle / Kysely 略高。
-  - 结论：在绝对性能上，通常略慢于 Drizzle/Kysely 这类“薄抽象层”，但在复杂 schema、关系查询和类型推断上提供更强的开发体验。
+  - Query performance: uses a Rust-powered query engine to build and execute SQL. Compared to older Prisma 1 and traditional JS ORMs it is already very fast; in real-world cases single-row CRUD latency is often only slightly slower than handwritten SQL.
+  - Resource usage: introduces a separate query engine binary and a serialization layer, so memory usage and startup cost are somewhat higher than Drizzle / Kysely.
+  - Takeaway: in absolute performance it is usually a bit slower than “thin abstraction” tools like Drizzle/Kysely, but it offers a stronger developer experience for complex schemas, relations, and type inference.
 
-综合来说，在类似本 demo 这种「简单插入 + 查询」的高频场景下，你可以预期：
+Overall, for a high-frequency scenario like this demo’s “simple insert + query”, you can expect:
 
-- Drizzle / Kysely：通常是最贴近原生 SQL 的一档，单位时间内可执行的请求数略高，内存占用也更小；
-- Prisma：性能也足够好，但在极端追求极致性能的场景下，可能会比前两者多出一层小的开销。
+- Drizzle / Kysely: usually the closest tier to raw SQL, handling slightly more requests per unit time with lower memory usage.
+- Prisma: still fast enough for most cases, but in extremely latency-sensitive scenarios it may introduce a small extra overhead compared to the other two.
 
-要获得与你生产环境最接近的结论，建议：
+To get results closest to your production environment, it is recommended to:
 
-1. 在你的实际机器上跑 `npm run bench`，观察三者在同样迭代次数下的耗时；
-2. 然后根据你的业务模式（读多写少？复杂关联查询？大表分页？）定制更符合真实负载的基准脚本，再对比。
-
+1. Run `npm run bench` on your own machine and observe how long each ORM takes with the same iteration count.
+2. Based on your workload patterns (read-heavy vs write-heavy, complex relations, large-table pagination, etc.), extend the benchmark scripts to better match your real load and compare again.

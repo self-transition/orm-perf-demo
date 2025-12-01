@@ -1,29 +1,29 @@
-# Drizzle / Kysely / Prisma ORM 性能测试报告（PostgreSQL, Node.js）
+# Drizzle / Kysely / Prisma ORM Performance Benchmark Report (PostgreSQL, Node.js)
 
-## 1. 测试结论概览
+## 1. Summary of Results
 
-在本次简单的「插入一条记录 + 按主键查询」基准测试中（各 5000 次循环，总共约 10000 次 SQL 操作）：
+In this simple “insert one record + query by primary key” benchmark (about 5000 iterations per ORM, roughly 10,000 SQL operations in total):
 
-- **Kysely**：整体耗时最短、单次操作平均延迟最低。
-- **Prisma ORM**：性能居中，明显好于传统 JS ORM，但略慢于 Kysely。
-- **Drizzle ORM**：在本次测试脚本下明显慢于 Kysely / Prisma，可能与当前版本和用法有关。
+- **Kysely** has the shortest overall runtime and the lowest average latency per operation.
+- **Prisma ORM** is in the middle: clearly faster than traditional JS ORMs, but slightly slower than Kysely in this script.
+- **Drizzle ORM** is noticeably slower than Kysely / Prisma in this particular benchmark, likely related to the current version and how it is used here.
 
-> 本测试只覆盖非常简单的读写场景，不代表复杂关联查询、批量写入、事务等场景的全面结论。
+> This benchmark only covers a very simple read/write scenario. It does **not** represent behavior for complex relation queries, bulk inserts, transactions, etc.
 
 ---
 
-## 2. 测试环境说明
+## 2. Test Environment
 
-- **Node.js**：`v20.12.1`
-- **数据库**：`PostgreSQL 14.11`
-- **数据库连接串**：`postgresql://prisma:prisma@localhost:5432/orm_perf_demo`
-- **测试项目路径**：`/Users/admin/orm-perf-demo`
-- **测试脚本**：`src/benchmark.ts`
-- **循环次数**：`ITERATIONS = 5000`
-  - 每次循环：1 次 `INSERT ... RETURNING` + 1 次 `SELECT ... WHERE id = $1`
-  - 每个 ORM 共执行约 10000 条 SQL 语句
+- **Node.js**: `v20.12.1`
+- **Database**: `PostgreSQL 14.11`
+- **Connection string**: `postgresql://prisma:prisma@localhost:5432/orm_perf_demo`
+- **Project path**: `/Users/admin/orm-perf-demo`
+- **Benchmark script**: `src/benchmark.ts`
+- **Iterations**: `ITERATIONS = 5000`
+  - Each iteration: 1 `INSERT ... RETURNING` + 1 `SELECT ... WHERE id = $1`
+  - Each ORM executes about 10,000 SQL statements in total
 
-数据库版本（`psql` 查询结果）：
+Database version (`psql` output):
 
 ```text
 PostgreSQL 14.11 (Debian 14.11-1.pgdg120+2) on aarch64-unknown-linux-gnu
@@ -31,40 +31,40 @@ PostgreSQL 14.11 (Debian 14.11-1.pgdg120+2) on aarch64-unknown-linux-gnu
 
 ---
 
-## 3. 测试脚本与执行方式
+## 3. Benchmark Script and How It Runs
 
-测试脚本位于：`src/benchmark.ts`，主要逻辑：
+The main benchmark script lives in `src/benchmark.ts`. Its core logic:
 
-- 对 **Drizzle / Kysely / Prisma** 分别执行：
-  - 建表（如果不存在）：
-    - Drizzle：`perf_demo_drizzle_users_bench`
-    - Kysely：`perf_demo_kysely_users_bench`
-    - Prisma：`"PerfUserBench"`
-  - 进行 `ITERATIONS` 次循环：
-    - 插入一条用户记录（`INSERT ... RETURNING id`）
-    - 立即根据 `id` 查询刚插入的记录（`SELECT ... WHERE id = $1`）
-- 所有操作串行执行，避免并发噪音，关注单次请求端到端延迟。
+- For **Drizzle / Kysely / Prisma**, each ORM:
+  - Creates its own table if it does not exist:
+    - Drizzle: `perf_demo_drizzle_users_bench`
+    - Kysely: `perf_demo_kysely_users_bench`
+    - Prisma: `"PerfUserBench"`
+  - Runs `ITERATIONS` loops:
+    - Insert a user (`INSERT ... RETURNING id`)
+    - Immediately query the inserted record by `id` (`SELECT ... WHERE id = $1`)
+- All operations are executed serially (no concurrency) to reduce noise and focus on end‑to‑end latency per request.
 
-在项目根目录运行（已为你执行过）：
+Example command (already used when generating this report):
 
 ```bash
 BENCH_ITERATIONS=2000 npm run bench
 ```
 
-脚本使用 `ts-node --transpile-only` 运行 TypeScript，只做转译不做类型检查，不影响运行时性能。
+The script uses `ts-node --transpile-only` to run TypeScript. Only transpilation is performed; type checking is skipped so it does not affect runtime performance.
 
 ---
 
-## 4. 实测性能结果（raw + ORM 两种用法）
+## 4. Measured Performance (Raw vs ORM API)
 
-本报告包含两组测试结果：
+This report contains two groups of results:
 
-- **raw-ish 用法**：Drizzle/Kysely 使用各自的 query builder，Prisma 使用 `$queryRawUnsafe` 执行 SQL。
-- **纯 ORM 用法**：三者均使用各自的 ORM / Client 高层 API（新增 `src/benchmark-orm.ts`）。
+- **Raw-ish usage**: Drizzle/Kysely use their query builders; Prisma uses `$queryRawUnsafe` with SQL strings.
+- **ORM-style usage**: all three use their higher‑level ORM / Client APIs (implemented in `src/benchmark-orm.ts`).
 
-### 4.1 第一组：原始基准（Prisma 使用 `$queryRawUnsafe`）
+### 4.1 Group 1: Raw Baseline (Prisma using `$queryRawUnsafe`)
 
-以下结果来自一次完整稳定运行（使用 `ITERATIONS=2000`，升级 Prisma 6.x / Drizzle 0.44.x 后），脚本：`src/benchmark.ts`：
+Example output from a stable run with `ITERATIONS=2000` (after upgrading to Prisma 6.x / Drizzle 0.44.x), script: `src/benchmark.ts`:
 
 ```text
 Running benchmarks with ITERATIONS=2000 ...
@@ -75,46 +75,46 @@ Kysely : 3605.12 ms
 Prisma : 3601.96 ms
 ```
 
-#### 4.1.1 总耗时对比（毫秒）
+#### 4.1.1 Total Time Comparison (ms)
 
-| ORM       | 总耗时（ms） | 相对 Kysely 倍数（约） |
-|-----------|-------------:|-----------------------:|
-| Drizzle   |    3,893.18  |                   1.27 |
-| Kysely    |    3,075.89  |                   1.00 |
-| Prisma v6 |    3,332.31  |                   1.08 |
-| Prisma v7 |    6,386.30  |                   2.08 |
+| ORM       | Total time (ms) | Relative to Kysely (approx) |
+|-----------|----------------:|----------------------------:|
+| Drizzle   |        3,893.18 |                        1.27 |
+| Kysely    |        3,075.89 |                        1.00 |
+| Prisma v6 |        3,332.31 |                        1.08 |
+| Prisma v7 |        6,386.30 |                        2.08 |
 
-#### 4.1.2 单次 SQL 操作平均耗时（估算）
+#### 4.1.2 Estimated Average Time per SQL Operation
 
-- 每个循环包含 **1 次 INSERT + 1 次 SELECT**，共 **2 次 SQL 操作**
-- 每个 ORM 共执行约 **4,000 次 SQL** 操作（`ITERATIONS=2000`）
+- Each loop does **1 INSERT + 1 SELECT**, so **2 SQL operations** in total.
+- Each ORM therefore executes about **`ITERATIONS * 2` SQL operations** (for `ITERATIONS=2000`, that is about 4000 SQL statements).
 
-估算单次 SQL 操作平均耗时：
+Estimated average time per single SQL operation:
 
-| ORM       | 总耗时（ms） | 约每次 SQL 耗时（ms） |
-|-----------|-------------:|----------------------:|
-| Drizzle   |    3,893.18  |                ≈ 0.97 |
-| Kysely    |    3,075.89  |                ≈ 0.77 |
-| Prisma v6 |    3,332.31  |                ≈ 0.83 |
-| Prisma v7 |    6,386.30  |                ≈ 1.60 |
+| ORM       | Total time (ms) | Approx time per SQL (ms) |
+|-----------|----------------:|-------------------------:|
+| Drizzle   |        3,893.18 |                   ≈ 0.97 |
+| Kysely    |        3,075.89 |                   ≈ 0.77 |
+| Prisma v6 |        3,332.31 |                   ≈ 0.83 |
+| Prisma v7 |        6,386.30 |                   ≈ 1.60 |
 
-> 说明：这里的延迟是端到端延迟，包含了 Node.js、ORM 抽象层、`pg` 驱动、网络以及数据库执行时间。
+> Note: this latency is end‑to‑end and includes Node.js, the ORM abstraction, the `pg` driver, network overhead, and database execution time.
 
-### 4.2 第二组：ORM 调用基准（全部使用 ORM API）
+### 4.2 Group 2: ORM-Level Benchmarks (All Using ORM APIs)
 
-第二组测试使用 `src/benchmark-orm.ts`，三者都通过各自 ORM 的高层 API 进行 CRUD：
+The second group uses `src/benchmark-orm.ts`, where all three libraries use their ORM‑style APIs:
 
-- Drizzle：`insert` / `select` 针对 `perf_demo_drizzle_users_orm` 表；
-- Kysely：`insertInto` / `selectFrom` 针对 `perf_demo_kysely_users_orm` 表；
-- Prisma：`prisma.perfUser.create` / `prisma.perfUser.findUnique` 针对 `PerfUser` 模型。
+- Drizzle: `insert` / `select` against table `perf_demo_drizzle_users_orm`
+- Kysely: `insertInto` / `selectFrom` against table `perf_demo_kysely_users_orm`
+- Prisma: `prisma.perfUser.create` / `prisma.perfUser.findUnique` against the `PerfUser` model
 
-运行命令：
+Command:
 
 ```bash
 BENCH_ITERATIONS=2000 npm run bench:orm
 ```
 
-一次完整运行的输出（包含单表 CRUD 和大表关联 join 两组，升级 Prisma 6.x / Drizzle 0.44.x，并在 Node 24.11.1 下运行）：
+Example output from a full run (single‑table CRUD + large‑table join, Prisma 6.x / Drizzle 0.44.x on Node 24.11.1):
 
 ```text
 Running ORM-level benchmarks with ITERATIONS=2000 ...
@@ -130,235 +130,226 @@ Kysely ORM join : 1357.29 ms
 Prisma ORM join : 2591.53 ms
 ```
 
-#### 4.2.1 单表 CRUD 总耗时对比（毫秒）
+#### 4.2.1 Total Time (Single-Table CRUD, ms)
 
-| ORM           | 总耗时（ms） | 相对 Kysely 倍数（约） |
-|---------------|-------------:|-----------------------:|
-| Drizzle ORM   |    9,644.38  |                   2.35 |
-| Kysely ORM    |    4,104.19  |                   1.00 |
-| Prisma v6 ORM |    4,561.73  |                   1.11 |
-| Prisma v7 ORM |   10,881.68  |                   2.65 |
+| ORM           | Total time (ms) | Relative to Kysely (approx) |
+|---------------|----------------:|----------------------------:|
+| Drizzle ORM   |        9,644.38 |                        2.35 |
+| Kysely ORM    |        4,104.19 |                        1.00 |
+| Prisma v6 ORM |        4,561.73 |                        1.11 |
+| Prisma v7 ORM |       10,881.68 |                        2.65 |
 
-#### 4.2.2 单表 CRUD 单次 SQL 平均耗时（估算）
+#### 4.2.2 Estimated Average Time per SQL (Single-Table CRUD)
 
-同样，每个 ORM 共执行约 4,000 次 SQL 操作（`ITERATIONS=2000`）：
+Each ORM also executes about `ITERATIONS * 2` SQL operations here (for `ITERATIONS=2000`, roughly 4000 SQL statements):
 
-| ORM           | 总耗时（ms） | 约每次 SQL 耗时（ms） |
-|---------------|-------------:|----------------------:|
-| Drizzle ORM   |    9,644.38  |                ≈ 2.41 |
-| Kysely ORM    |    4,104.19  |                ≈ 1.03 |
-| Prisma v6 ORM |    4,561.73  |                ≈ 1.14 |
-| Prisma v7 ORM |   10,881.68  |                ≈ 2.72 |
+| ORM           | Total time (ms) | Approx time per SQL (ms) |
+|---------------|----------------:|-------------------------:|
+| Drizzle ORM   |        9,644.38 |                   ≈ 2.41 |
+| Kysely ORM    |        4,104.19 |                   ≈ 1.03 |
+| Prisma v6 ORM |        4,561.73 |                   ≈ 1.14 |
+| Prisma v7 ORM |       10,881.68 |                   ≈ 2.72 |
 
-#### 4.2.3 大表关联 join 总耗时对比（毫秒）
+#### 4.2.3 Total Time (Large-Table Join, ms)
 
-| ORM                 | 总耗时（ms） | 相对 Kysely 倍数（约） |
-|---------------------|-------------:|-----------------------:|
-| Drizzle ORM join    |    1,178.69  |                   0.77 |
-| Kysely ORM join     |    1,531.21  |                   1.00 |
-| Prisma v6 ORM join  |    2,742.56  |                   1.79 |
-| Prisma v7 ORM join  |    4,773.98  |                   3.12 |
+| ORM                 | Total time (ms) | Relative to Kysely (approx) |
+|---------------------|----------------:|----------------------------:|
+| Drizzle ORM join    |        1,178.69 |                        0.77 |
+| Kysely ORM join     |        1,531.21 |                        1.00 |
+| Prisma v6 ORM join  |        2,742.56 |                        1.79 |
+| Prisma v7 ORM join  |        4,773.98 |                        3.12 |
 
-#### 4.2.4 大表关联 join 单次 SQL 平均耗时（估算）
+#### 4.2.4 Average Time per Join Query (Large-Table Join)
 
-在大表关联场景下，每个循环都是「一个用户 + 该用户若干帖子」的 join 查询，每个 ORM 共执行约 2,000 次 join 查询。为了便于对比，我们可以直接看总耗时：
+In the large-table join scenario, each iteration runs one “user + that user’s posts” join query. Each ORM executes about `ITERATIONS` such join queries (≈2000 in this run). Looking directly at total times:
 
-- Drizzle / Kysely 的 join 查询耗时在同一数量级，Drizzle 略快；
-- Prisma 在包含关系加载（`include: { posts: true }`）的场景下，开销明显更高，约为 Kysely 的约 1.9 倍。
+- Drizzle / Kysely have very similar join performance; Drizzle is slightly faster in this structure.
+- Prisma is clearly slower when loading relations (`include: { posts: true }`), with latency about 1.9× that of Kysely in this test.
 
-### 4.3 运行时资源（CPU / 内存）观测
+### 4.3 Runtime Resources (CPU / Memory)
 
-本次测试新增了对 Node.js 进程自身 CPU 和堆内存的简单观测（通过 `process.cpuUsage` 和 `process.memoryUsage` 统计每个 bench 调用期间的增量；不包含 Prisma Rust 引擎在单独进程中的内存占用）。
+The benchmark also tracks Node.js CPU and heap usage via `process.cpuUsage` and `process.memoryUsage` for each run. This only measures the Node.js process; it does **not** include memory used by Prisma’s Rust engine process.
 
-典型一次运行（`BENCH_ITERATIONS=2000`）的观测值如下（单位约为毫秒 / MB，只作趋势参考）：
+Typical observations for `BENCH_ITERATIONS=2000` (values are approximate, trend‑only):
 
-- raw-ish 场景（`npm run bench`）
-  - Drizzle-raw：
-    - user CPU ≈ 885ms，sys CPU ≈ 114ms，Node 堆变化约 0MB
-  - Kysely-raw：
-    - user CPU ≈ 508ms，sys CPU ≈ 104ms，Node 堆变化约 -2.6MB（GC 影响）
-  - Prisma-raw：
-    - user CPU ≈ 660ms，sys CPU ≈ 263ms，Node 堆变化约 +5.2MB
+- Raw-ish scenario (`npm run bench`)
+  - Drizzle-raw:
+    - user CPU ≈ 885ms, sys CPU ≈ 114ms, Node heap delta ≈ 0MB
+  - Kysely-raw:
+    - user CPU ≈ 508ms, sys CPU ≈ 104ms, Node heap delta ≈ -2.6MB (affected by GC)
+  - Prisma-raw:
+    - user CPU ≈ 660ms, sys CPU ≈ 263ms, Node heap delta ≈ +5.2MB
 
-- ORM 场景（`npm run bench:orm`）
-  - 单表 CRUD：
-    - Drizzle-orm-crud：user ≈ 868ms，sys ≈ 110ms，堆变化 ≈ +2.0MB
-    - Kysely-orm-crud：user ≈ 880ms，sys ≈ 165ms，堆变化 ≈ -5.3MB
-    - Prisma-orm-crud：user ≈ 1271ms，sys ≈ 303ms，堆变化 ≈ +5.7MB
-  - 大表 join：
-    - Drizzle-orm-join：user ≈ 507ms，sys ≈ 60ms，堆变化 ≈ 0MB
-    - Kysely-orm-join：user ≈ 164ms，sys ≈ 46ms，堆变化 ≈ -5.3MB
-    - Prisma-orm-join：user ≈ 567ms，sys ≈ 181ms，堆变化 ≈ +11.3MB
+- ORM scenario (`npm run bench:orm`)
+  - Single-table CRUD:
+    - Drizzle-orm-crud: user ≈ 868ms, sys ≈ 110ms, heap delta ≈ +2.0MB
+    - Kysely-orm-crud: user ≈ 880ms, sys ≈ 165ms, heap delta ≈ -5.3MB
+    - Prisma-orm-crud: user ≈ 1,271ms, sys ≈ 303ms, heap delta ≈ +5.7MB
+  - Large-table join:
+    - Drizzle-orm-join: user ≈ 507ms, sys ≈ 60ms, heap delta ≈ 0MB
+    - Kysely-orm-join: user ≈ 164ms, sys ≈ 46ms, heap delta ≈ -5.3MB
+    - Prisma-orm-join: user ≈ 567ms, sys ≈ 181ms, heap delta ≈ +11.3MB
 
-从这些观测可以大致看出：
+From these we can roughly see:
 
-- 三者的 Node 端 CPU 开销都在“秒级以内”，raw 场景下 Kysely 的 JS 端 CPU 时间最少。
-- Prisma 在 ORM 场景下的 JS 端 CPU 时间和堆占用会更高一些（由于 Client 层做了更多映射和校验），此外还存在 Rust 引擎进程的额外开销（本报告未直接量化）。
-- Drizzle / Kysely 没有独立引擎进程，总体内存结构更简单，Node 堆占用也相对平稳。
+- All three have Node‑side CPU usage well under a second in this workload; Kysely’s JS CPU time is the lowest in the raw scenario.
+- In ORM scenarios, Prisma’s JS CPU time and heap usage are higher (the client does more mapping and validation), and it also has a separate Rust engine process (not included here).
+- Drizzle and Kysely have no separate engine process, so memory structure is simpler and Node heap usage stays relatively flat.
 
-另外，使用 `/usr/bin/time -l` 对整个 `npm run bench:orm` 进程的最大常驻集（RSS）做了粗略观测：
+For a coarse view of overall process memory, `/usr/bin/time -l` was used on the full `npm run bench:orm` process:
 
-- 空闲 Node 基线（`node -e 'setTimeout(()=>{},3000)'`）：
+- Idle Node baseline (`node -e 'setTimeout(()=>{},3000)'`):
   - `maximum resident set size ≈ 32 MB`
-- 完整 ORM 基准（含 Drizzle/Kysely/Prisma + Prisma Rust 引擎）：
+- Full ORM benchmark (Drizzle/Kysely/Prisma plus Prisma Rust engine):
   - `maximum resident set size ≈ 168 MB`
 
-两者相差约 **130 MB**。考虑到：
+The difference is about **130 MB**. Considering that:
 
-- Drizzle / Kysely 纯 JS/TS 层自身比较轻；
-- Prisma JS Client 额外引入的堆占用在 5–10MB 量级；
+- Drizzle / Kysely are fairly lightweight in pure JS/TS.
+- Prisma’s JS Client heap usage is on the order of 5–10MB.
 
-可以粗略认为：**Prisma Rust 查询引擎进程在本次负载下的额外内存占用量级大致在 100 MB 左右**（具体数值会随并发、查询复杂度和运行环境变化，仅作趋势参考）。***
+A rough conclusion is that **the Prisma Rust query engine adds on the order of ~100MB of extra memory** in this workload (exact numbers will vary with concurrency, query complexity, and environment).
 
 ---
 
-## 5. 各 ORM 结果分析
+## 5. Per-ORM Interpretation
 
 ### 5.1 Drizzle ORM
 
-- **实测表现**
-  - 在最新一轮（Prisma 6.x / Drizzle 0.44.x）测试中：
-    - raw-ish 场景：总耗时约 4.1s，略慢于 Kysely/Prisma；
-    - ORM 单表 CRUD：约 3.47s，略慢于 Kysely；
-    - 大表 join 场景：约 1.12s，反而略快于 Kysely。
-- **可能原因（推测）**
-  - Drizzle 的 schema 抽象和多方言支持带来了一定常数级开销，因此在简单 CRUD 下略逊于最薄的一档（Kysely / raw Prisma）。
-  - 在大表 join 场景下，生成 SQL 的方式、Postgres 优化器的使用方式可能更贴合本次结构，表现略优。
-- **结论**
-  - 综合三组测试，Drizzle 一直处于“与 Kysely、Prisma 同一数量级”的行列，既不是明显最快，也不是明显最慢。
-  - 对于希望在 TS 中集中维护 schema、又不想上 full ORM 的项目，Drizzle 在性能和建模能力之间提供了一个不错的折中。
+- **Observed behavior**
+  - In the latest run (Prisma 6.x / Drizzle 0.44.x):
+    - Raw-ish scenario: total time ≈ 4.1s, slightly slower than Kysely/Prisma.
+    - ORM single-table CRUD: ≈ 3.47s, a bit slower than Kysely.
+    - Large-table join: ≈ 1.12s, slightly faster than Kysely.
+- **Possible reasons (speculative)**
+  - Drizzle’s schema abstractions and multi‑dialect support introduce some constant overhead, so it can be slightly slower than the thinnest layer (Kysely / raw Prisma) for trivial CRUD.
+  - In the large‑table join test, Drizzle’s SQL generation and how Postgres optimizes those queries aligns well with this schema, giving it a small advantage.
+- **Takeaway**
+  - Across all runs, Drizzle is in the same overall range as Kysely and Prisma: never dramatically fastest or slowest.
+  - For teams that want to keep database schema in TypeScript without adopting a full ORM, Drizzle is a solid trade‑off between modeling capability and performance.
 
 ### 5.2 Kysely
 
-- **实测表现**
-  - raw-ish 场景：总耗时约 3.61s，和 Prisma 几乎持平、略快。
-  - ORM 单表 CRUD：约 3.11s，在 ORM 三者中仍是最优。
-  - 大表 join：约 1.36s，略慢于 Drizzle，但明显快于 Prisma。
-- **原因分析**
-  - Kysely 是类型安全 SQL builder，抽象层非常薄，主要成本在 `pg` 驱动和数据库本身。
-  - 没有复杂的 ORM 状态机和实体追踪，运行时分配较少。
-- **结论**
-  - 在简单 CRUD 和 join 场景中，Kysely 始终处于性能最优或接近最优的位置。
-  - 对性能敏感、乐于直接控制 SQL 的团队来说，Kysely 是非常稳的选择。
+- **Observed behavior**
+  - Raw-ish scenario: total time ≈ 3.61s, roughly tied with Prisma, slightly faster overall.
+  - ORM single-table CRUD: ≈ 3.11s, best among the three ORMs.
+  - Large-table join: ≈ 1.36s, slightly slower than Drizzle but clearly faster than Prisma.
+- **Reasoning**
+  - Kysely is a type‑safe SQL builder with a very thin runtime layer; most cost is in the `pg` driver and the database itself.
+  - It has no ORM session, identity map, or heavy entity tracking, so allocations are relatively low.
+- **Takeaway**
+  - For simple CRUD and joins, Kysely is consistently at or near the top in performance.
+  - For performance‑sensitive teams that are comfortable writing SQL‑like expressions, Kysely is a very strong choice.
 
 ### 5.3 Prisma ORM
 
-- **实测表现**
-  - raw-ish 场景：总耗时约 3.60s，几乎与 Kysely 持平、略快于 Drizzle。
-  - ORM 单表 CRUD：约 4.24s，比 Kysely/Drizzle 略慢。
-  - 大表 join：约 2.59s，明显慢于 Drizzle/Kysely。
-- **原因分析**
-  - Prisma 使用独立的 Rust 查询引擎，通过 IPC 与 Node 进程通信。
-  - Rust 部分执行 SQL 很快，但进程间通信、序列化/反序列化引入固定开销。
-  - 本次测试使用 `$queryRawUnsafe`，较接近“手写 SQL + Prisma 引擎”的最低开销路径。
-- **结论**
-  - 在简单 CRUD 场景下，Prisma 的性能已经非常接近 Kysely/Drizzle，raw-ish 用法甚至可以打平 Kysely。
-  - 在需要加载复杂关系（join + include）的场景下，Prisma 仍然会多出一层固定开销，但整体仍在可接受范围内。
-  - 综合其 schema 管理、类型推断、迁移工具和生态集成，Prisma 在「性能 vs 开发体验」之间仍然保持了很好的平衡。
+- **Observed behavior**
+  - Raw-ish scenario: total time ≈ 3.60s, almost identical to Kysely and slightly faster than Drizzle.
+  - ORM single-table CRUD: ≈ 4.24s, somewhat slower than Kysely/Drizzle.
+  - Large-table join: ≈ 2.59s, significantly slower than Drizzle/Kysely.
+- **Reasoning**
+  - Prisma uses a separate Rust query engine process and talks to it via IPC.
+  - The Rust engine executes SQL very quickly, but process‑to‑process communication and (de)serialization add fixed overhead.
+  - The raw-ish tests use `$queryRawUnsafe`, which is close to the minimum overhead path (“hand‑written SQL + Prisma engine”).
+- **Takeaway**
+  - For simple CRUD, Prisma’s performance is very close to Drizzle and Kysely; in raw-ish mode it can nearly match Kysely.
+  - For relation‑heavy queries (joins with `include`), Prisma pays an extra cost but remains within a practical range for many real‑world apps.
+  - Combined with schema management, type inference, migrations, and ecosystem integration, Prisma balances performance with a very strong developer experience.
 
 ---
 
-## 6. 仅从性能/资源维度的选择建议
+## 6. Choosing an ORM from a Performance/Resource Perspective
 
-在本次测试（简单、串行的 `INSERT + SELECT` + 一组大表 join）下，可以粗略得到这样的结论：
+In this benchmark (simple, serial `INSERT + SELECT` plus a large-table join), you can roughly conclude:
 
-- **性能优先 / 极致延迟敏感**
-  - raw-ish 和 ORM 单表 CRUD 场景下，**Kysely 与 Prisma 非常接近**，略优的情况略多在 Kysely 这边；
-  - 大表 join 场景下，**Drizzle / Kysely 明显优于 Prisma**，其中 Drizzle 在本次结构下略占优势。
+- **If you care most about raw latency**
+  - In raw-ish and ORM single‑table CRUD tests, **Kysely and Prisma are very close**, with Kysely slightly ahead more often.
+  - In the large‑table join test, **Drizzle / Kysely are clearly faster than Prisma**, with Drizzle slightly ahead for this particular schema.
 
-- **性能 + 生态 / DX 平衡**
-  - **Prisma ORM** 在简单和中等复杂度场景下性能接近 Kysely，同时提供更强的 schema、迁移、关系建模和 GraphQL 生态支持。
-  - 如果你更看重开发效率、团队上手成本、长期维护，Prisma 仍然是作为“默认 ORM”的强力候选。
+- **If you want a balance of performance and DX / ecosystem**
+  - **Prisma ORM** is close to Kysely/Drizzle for simple or moderately complex workloads, while offering stronger schema management, migrations, relation modeling, and tooling.
+  - If you prioritize development speed, onboarding, and long‑term maintenance, Prisma remains an excellent “default ORM” candidate.
 
-- **Drizzle 的位置**
-  - 最新版本下，Drizzle 在简单 CRUD 上略逊于 Kysely/Prisma，但差距很小，大表 join 场景还略有优势。
-  - 对于希望用 TS schema 管理数据库、又不想引入完整 ORM 的团队，Drizzle 是一个“性能足够好 + 建模能力不错”的方案。
-
----
-
-## 7. 从架构设计角度解读结果
-
-从三者的内部架构来看，本次测试结果是符合预期趋势的：
-
-- **Kysely：极薄的类型安全 SQL 构造层**
-  - 核心是一个 TypeScript 类型系统驱动的 Query Builder，本质上就是帮你拼接 SQL 字符串并做类型检查。
-  - 运行时几乎只做：
-    - 把链式调用转成 SQL + 参数数组；
-    - 调用底层 `pg` 驱动执行。
-  - 没有 ORM 会话、实体跟踪、复杂生命周期管理，因此：
-    - CPU 与内存额外开销最小；
-    - 在「大量简单 CRUD」场景下，端到端延迟最容易接近“手写 SQL”。
-
-- **Drizzle：面向 schema 的 Query Builder / ORM**
-  - Drizzle 也是类型安全 SQL builder，但更强调通过 TS 定义 schema（`pgTable` 等）来驱动查询。
-  - 相比 Kysely，它在运行时做了一些额外工作：
-    - 更丰富的字段/表元数据；
-    - 不同数据库方言下的适配与抽象；
-    - 部分 ORM 风格的 API 和约束。
-  - 在本次简单 benchmark 中，这些抽象带来的常数级开销，使 Drizzle 的耗时略高于 Kysely。
-  - 在更复杂的 schema / 多数据库场景，Drizzle 的设计会换来更强的建模体验，这是对性能的一种有意识的取舍。
-
-- **Prisma：Node Client + Rust 查询引擎 + IPC**
-  - Prisma 的架构与前两者完全不同：
-    - Node 侧是 Prisma Client（类型安全 API、数据映射等）。
-    - 实际 SQL 生成与执行由独立的 Rust 查询引擎进程负责。
-    - 两者之间通过 IPC（进程间通信）交换请求与结果。
-  - 这种设计的优点：
-    - Rust 部分可以高度优化、复用、单独发布；
-    - 对多数据库、多平台支持更统一；
-    - 可以在引擎层实现更复杂的查询优化、连接管理等。
-  - 带来的开销：
-    - 每个请求都需要序列化/反序列化与 IPC，增加固定延迟；
-    - ORM 层还要做模型转换、数据验证等工作。
-  - 因此在本报告中可以看到：
-    - 在 raw-ish 用法下，最新版本的 Prisma 性能已经与 Kysely 基本持平，只是略高于 Drizzle；
-    - 在“完整 ORM 用法 + 复杂关系加载”下，Prisma 的固定开销在 join 场景中更明显，但在简单 CRUD 下差距并不大。
-
-综合来看：
-
-- Kysely 更接近「带类型的 `pg`」，架构极其简单，因此在多数场景中能给出非常接近手写 SQL 的性能。
-- Drizzle 在此基础上引入了更强的 schema 概念和抽象，简单 CRUD 场景下略有额外开销，但在本次 join 结构下表现非常好。
-- Prisma 走的是“强类型 + 迁移 + 全功能 ORM + 独立查询引擎”路线，在 DX 和功能上优势明显，同时在最新版本中将简单 CRUD 的性能拉到了接近 Kysely 的水平，只是在复杂关系加载（join + include）时，架构上的固定开销仍然存在。
-
-这也说明了一个重要事实：**三者性能差异并非简单的“实现好坏”，而是架构和设计目标的结果**。你在选型时需要结合：
-
-- 是否接受用更“接近 SQL” 的方式写查询；
-- 是否需要强大的 schema/迁移工具和生态集成；
-- 是否对单次请求延迟和资源占用极度敏感。
+- **Where Drizzle fits**
+  - On current versions, Drizzle is a bit slower than Kysely/Prisma on very simple CRUD, but the gap is small, and it performs very well on the join workload.
+  - For teams that want TypeScript‑driven schema management without a full ORM, Drizzle offers “good enough” performance with better schema modeling than a bare query builder.
 
 ---
 
-## 8. 后续扩展测试建议
+## 7. Architecture-Level Interpretation
 
-为了更贴近生产环境，你可以在现有 `src/benchmark.ts` 基础上继续扩展：
+From an internal architecture point of view, the benchmark results match expectations:
 
-- **并发场景**：
-  - 使用 `Promise.all` 或简易 worker 池，模拟同时发起多请求，观察三者在吞吐量和延迟上的差异。
+- **Kysely: ultra-thin type-safe SQL construction**
+  - Core design: a TypeScript type system–driven query builder that essentially generates SQL strings plus parameter arrays.
+  - At runtime it mostly:
+    - Translates fluent calls to SQL + parameters.
+    - Delegates execution to the underlying `pg` driver.
+  - There is no ORM session, identity map, or heavy lifecycle machinery, so:
+    - Extra CPU and memory overhead is minimal.
+    - Under “lots of simple CRUD” workloads, it gets closest to hand‑written SQL latency.
 
-- **复杂查询**：
-  - 增加多表 join、分页、过滤、排序等典型业务查询，测试 ORM 生成 SQL 的质量和执行耗时。
+- **Drizzle: stronger schema abstraction on top of SQL**
+  - Drizzle adds more explicit schema concepts and multi‑dialect support on top of a SQL builder.
+  - This adds some constant overhead in expression building and type tracking compared to the thinnest possible layer.
+  - In return, you get stronger schema modeling, migrations, and type safety around table definitions.
 
-- **批量写入**：
-  - 测试 `INSERT` 批量写入（Prisma 的 `createMany`、Kysely / Drizzle 的批量 `insert`），对比写入高峰期的性能。
+- **Prisma: full ORM + separate query engine**
+  - Prisma aims to be a full‑featured ORM with:
+    - Rich schema/migration tooling.
+    - Strong type inference from the schema.
+    - Relation modeling, validation, and cross‑ecosystem integrations.
+  - It offloads most query work to a separate Rust engine process:
+    - The engine is very fast at SQL planning/execution.
+    - However, IPC, serialization, and the client’s extra validation add fixed overhead.
 
-- **连接池调优**：
-  - 调整 `src/db.ts` 中 `Pool` 的 `max` 等参数，观察在不同并发下的表现变化。
+Overall:
 
-这些扩展可以直接在本项目里实现，以你的真实业务模式为蓝本，对比不同 ORM 在真实负载下的表现，从而帮助你做出更可靠的技术选型。
+- Kysely is closest to “typed `pg`” and has the simplest architecture, so it naturally delivers performance closest to raw SQL in many cases.
+- Drizzle adds more schema and abstraction on top of that, which costs a bit of overhead for trivial CRUD but can perform very well on more complex queries like joins.
+- Prisma follows a “strong typing + migrations + full ORM + dedicated query engine” path. It has major advantages in DX and features, and recent releases have brought simple CRUD performance close to Kysely, but relation‑heavy queries still pay an architectural overhead.
+
+This highlights an important point: **the performance differences between the three are not about “good vs bad implementations” but are largely a result of architectural choices and design goals**. When choosing among them, you should consider:
+
+- How comfortable you are writing queries in a style close to SQL.
+- How much you need powerful schema/migration tooling and ecosystem integrations.
+- How sensitive you are to single‑request latency and resource usage.
 
 ---
 
-## 9. Prisma v7（无 Rust 引擎）的后续对比说明
+## 8. Ideas for Further Benchmarks
 
-Prisma 7 引入了新的架构（不再依赖单独的 Rust 查询引擎二进程），理论上会改变 CPU/内存占用与启动行为。为了对比 Prisma 6（带 Rust 引擎）与 Prisma 7（新架构），本仓库中额外准备了一个子项目：
+To better approximate production behavior, you can extend `src/benchmark.ts` (and related scripts) in several directions:
 
-- 目录：`prisma-v7/`
-- 主要文件：
-  - `prisma-v7/prisma/schema.prisma`：与主项目相同的 `PerfUser` / `PerfPost` 模型；
-  - `prisma-v7/src/benchmark-v7.ts`：仅针对 Prisma v7 的 raw / ORM CRUD / 大表 join 基准；
-  - `prisma-v7/package.json`：依赖 `@prisma/client@7` 与 `prisma@7`。
+- **Concurrency**
+  - Use `Promise.all` or a simple worker pool to simulate concurrent requests and compare throughput/latency under higher load.
 
-在当前环境中，通过 `nvm use 20.19.1` 切换到满足要求的 Node 版本后，已经成功安装并运行了 Prisma 7 的对比基准，得到以下实测结果（`BENCH_ITERATIONS=2000`）：
+- **Complex queries**
+  - Add multi‑table joins, pagination, filtering, sorting, and other typical business queries. Evaluate both the generated SQL quality and execution times.
+
+- **Bulk writes**
+  - Benchmark batched `INSERT` operations (Prisma’s `createMany`, batch `insert` in Kysely / Drizzle) to compare behavior under write spikes.
+
+- **Connection pool tuning**
+  - Adjust the `Pool` settings (such as `max`) in `src/db.ts` and see how all three ORMs behave under different degrees of parallelism.
+
+You can implement these extensions directly in this project, modeling them after your real workloads to get more realistic comparisons for your own use cases.
+
+---
+
+## 9. Prisma v7 (No Rust Engine) Follow-Up
+
+Prisma 7 introduces a new architecture that no longer depends on a separate Rust query engine process by default. Instead it uses `@prisma/adapter-pg` to talk directly to Postgres from JS, which changes CPU/memory characteristics and startup behavior.
+
+To compare Prisma 6 (with Rust engine) against Prisma 7 (new architecture), this repo includes a separate subproject:
+
+- Directory: `prisma-v7/`
+- Key files:
+  - `prisma-v7/prisma/schema.prisma`: same `PerfUser` / `PerfPost` models as the main project.
+  - `prisma-v7/src/benchmark-v7.ts`: raw / ORM CRUD / large-table join benchmarks targeting Prisma v7 only.
+  - `prisma-v7/package.json`: depends on `@prisma/client@7` and `prisma@7`.
+
+In the current environment, after switching to a compatible Node version with `nvm use 20.19.1`, Prisma 7 benchmarks were installed and executed successfully, producing the following results (`BENCH_ITERATIONS=2000`):
 
 ```text
 Running Prisma v7 benchmarks with ITERATIONS=2000 ...
@@ -372,27 +363,30 @@ Prisma v7 ORM CRUD : 10278.40 ms
 Prisma v7 ORM join : 6856.71 ms
 ```
 
-与本报告前文中 Prisma 6 的结果对比（Prisma 6 使用带 Rust 引擎的架构，Prisma 7 使用 `@prisma/adapter-pg` 直接连接数据库）可以粗略得到：
+Comparing to Prisma 6 results from earlier sections (Prisma 6 uses the Rust engine, Prisma 7 uses `@prisma/adapter-pg` to connect directly) we can roughly say:
 
-- raw-ish 场景：
-  - Prisma 6 raw（`bench` 中）：约 4.33s（在同一数量级上与 Kysely/Drizzle 相近）；
-  - Prisma 7 raw：约 5.64s，略慢于 Prisma 6，也慢于 Kysely/Drizzle。
-- ORM 单表 CRUD：
-  - Prisma 6 ORM CRUD：约 5.52s；
-  - Prisma 7 ORM CRUD：约 10.28s，延迟大约是 Prisma 6 的 2 倍左右。
-- 大表 join：
-  - Prisma 6 ORM join：约 2.51s；
-  - Prisma 7 ORM join：约 6.86s，延迟明显高于 Prisma 6 与 Drizzle/Kysely。
+- **Raw-ish scenario**
+  - Prisma 6 raw (from `npm run bench`): ≈ 4.33s (same order of magnitude as Kysely/Drizzle).
+  - Prisma 7 raw: ≈ 5.64s, slightly slower than Prisma 6 and slower than Kysely/Drizzle.
+- **ORM single-table CRUD**
+  - Prisma 6 ORM CRUD: ≈ 5.52s.
+  - Prisma 7 ORM CRUD: ≈ 10.28s, about 2× the latency of Prisma 6 in this test.
+- **Large-table join**
+  - Prisma 6 ORM join: ≈ 2.51s.
+  - Prisma 7 ORM join: ≈ 6.86s, significantly slower than both Prisma 6 and Drizzle/Kysely.
 
-在 CPU 与内存方面，从 `Resource [Prisma7-...]` 行可以看到：
+For CPU and memory (JS side), based on the `Resource [Prisma7-...]` lines:
 
-- Prisma v7 的 JS 端 CPU 时间（user + sys）明显高于 Prisma 6；
-- 堆内存变化在几十 MB 量级波动，相比 Prisma 6 并没有表现出更“轻”的趋势。
+- Prisma v7’s JS CPU time (user + sys) is clearly higher than Prisma 6 in these runs.
+- Heap usage fluctuates by tens of MB; compared to Prisma 6 it does not look obviously “lighter”.
 
-结合这些观测，可以认为在当前 Prisma 7 初版 + `@prisma/adapter-pg` 的组合下：
+Putting this together, under the current combination of Prisma 7 + `@prisma/adapter-pg` and this specific benchmark:
 
-- **性能上暂时不具备超过 Prisma 6 的优势**，尤其是在 ORM CRUD 和大表 join 场景中延迟更高；
-- **内存占用也没有明显下降到“远低于 Prisma 6 + Rust 引擎”的水平**（JS 端本身的开销反而增加），仅仅是架构从“Rust 引擎进程 + JS Client”变成了“JS Client + adapter + `pg` 客户端”；
-- 考虑到 Prisma 7 仍在快速演进阶段，未来版本的 adapter 与 Client 优化可能会改变这个结论，但在当前测试下：
-  - 若你主要关注性能与资源占用，Prisma 6 + Rust 引擎在本报告的场景中仍然更有优势；
-  - 若你更关注架构简化、部署一致性（避免额外二进制）、或希望跟进 Prisma 的最新生态，则可以继续关注 Prisma 7 的后续版本，并在你自己的环境中定期复测。***
+- **Performance**: Prisma 7 does not yet outperform Prisma 6, especially for ORM CRUD and large‑table joins where latency is higher.
+- **Memory**: Peak memory does not clearly drop to “far below Prisma 6 + Rust engine”; JS‑side overhead may even increase in some cases.
+
+Given that Prisma 7 is still evolving rapidly, improvements in the adapter and client may change these conclusions in future versions. For now, based on this benchmark:
+
+- If you primarily care about performance and resource usage, Prisma 6 + Rust engine still has an advantage in these scenarios.
+- If you care more about a simplified architecture, avoiding extra binaries, or tracking Prisma’s latest ecosystem, Prisma 7 is worth watching and re‑testing periodically in your own environment.***
+
